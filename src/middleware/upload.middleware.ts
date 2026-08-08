@@ -1,18 +1,9 @@
 import multer from "multer";
 import path from "path";
 
-const storage = multer.diskStorage({
-  destination(req, file, cb) {
-    cb(null, "uploads/");
-  },
-
-  filename(req, file, cb) {
-    const uniqueName =
-      Date.now() + path.extname(file.originalname);
-
-    cb(null, uniqueName);
-  },
-});
+// Use memory storage so uploaded files are processed directly
+// without depending on Render's local filesystem.
+const storage = multer.memoryStorage();
 
 const fileFilter: multer.Options["fileFilter"] = (
   req,
@@ -24,12 +15,18 @@ const fileFilter: multer.Options["fileFilter"] = (
     ".xlsx",
   ];
 
-  const ext = path.extname(file.originalname);
+  const ext = path
+    .extname(file.originalname)
+    .toLowerCase();
 
   if (allowed.includes(ext)) {
     cb(null, true);
   } else {
-    cb(new Error("Only CSV and XLSX files are allowed."));
+    cb(
+      new Error(
+        "Only CSV and XLSX files are allowed."
+      )
+    );
   }
 };
 

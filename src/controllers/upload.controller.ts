@@ -1,8 +1,8 @@
 import { Response } from "express";
-import fs from "fs";
 import path from "path";
 import csv from "csv-parser";
 import XLSX from "xlsx";
+import { Readable } from "stream";
 
 import Dataset from "../models/dataset.model";
 import { AuthRequest } from "../middleware/auth.middleware";
@@ -14,6 +14,10 @@ export const uploadDataset = async (
   res: Response
 ) => {
   try {
+    // =========================
+    // Check uploaded file
+    // =========================
+
     if (!req.file) {
       return res.status(400).json({
         success: false,
@@ -22,6 +26,10 @@ export const uploadDataset = async (
     }
 
     const file = req.file;
+
+    // =========================
+    // Get file extension
+    // =========================
 
     const ext = path
       .extname(file.originalname)
@@ -38,7 +46,9 @@ export const uploadDataset = async (
         (resolve, reject) => {
           const results: any[] = [];
 
-          fs.createReadStream(file.path)
+          Readable.from(
+            file.buffer.toString("utf-8")
+          )
             .pipe(csv())
             .on("data", (data) => {
               results.push(data);
@@ -46,7 +56,9 @@ export const uploadDataset = async (
             .on("end", () => {
               resolve(results);
             })
-            .on("error", reject);
+            .on("error", (error) => {
+              reject(error);
+            });
         }
       );
     }
@@ -56,16 +68,36 @@ export const uploadDataset = async (
     // =========================
 
     if (ext === ".xlsx") {
-      const workbook = XLSX.readFile(
-        file.path
-      );
+      const workbook = XLSX.read(file.buffer);
 
       const sheetName =
         workbook.SheetNames[0];
 
+      if (!sheetName) {
+        return res.status(400).json({
+          success: false,
+          message: "Excel file contains no worksheets",
+        });
+      }
+
       rows = XLSX.utils.sheet_to_json(
         workbook.Sheets[sheetName]
       );
+    }
+
+    // =========================
+    // Validate supported file
+    // =========================
+
+    if (
+      ext !== ".csv" &&
+      ext !== ".xlsx"
+    ) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "Only CSV and XLSX files are supported",
+      });
     }
 
     // =========================
@@ -88,7 +120,6 @@ export const uploadDataset = async (
 
     // =========================
     // AI Data Insights
-    // Rule-based implementation
     // =========================
 
     const insights =
@@ -104,21 +135,24 @@ export const uploadDataset = async (
 
     const dataset =
       await Dataset.create({
-        fileName: file.filename,
+        fileName:
+          file.originalname,
 
         originalName:
           file.originalname,
 
         uploadedBy:
-          req.user._id,
+          req.user!._id,
 
         totalRows,
 
         totalColumns,
 
-        fileSize: file.size,
+        fileSize:
+          file.size,
 
-        fileType: ext,
+        fileType:
+          ext,
 
         validationStatus:
           validation.issues.length > 0
@@ -145,13 +179,17 @@ export const uploadDataset = async (
       dataset,
 
       validation: {
-        score: validation.score,
+        score:
+          validation.score,
 
-        issues: validation.issues,
+        issues:
+          validation.issues,
 
-        errors: validation.errors,
+        errors:
+          validation.errors,
 
-        warnings: validation.warnings,
+        warnings:
+          validation.warnings,
 
         suggestions:
           validation.suggestions,
@@ -162,6 +200,7 @@ export const uploadDataset = async (
       preview:
         rows.slice(0, 10),
     });
+
   } catch (error: any) {
     console.error(
       "Dataset upload error:",
@@ -170,7 +209,9 @@ export const uploadDataset = async (
 
     return res.status(500).json({
       success: false,
-      message: error.message,
+      message:
+        error.message ||
+        "Dataset upload failed",
     });
   }
 };
