@@ -16,7 +16,7 @@ const app = express();
 // CORS Configuration
 app.use(
   cors({
-    origin: "http://localhost:3000",
+    origin: "https://enterprise-ai-validator-frontend.vercel.app",
     credentials: true,
   })
 );
