@@ -1,11 +1,18 @@
-import jwt from "jsonwebtoken";
+import jwt, { SignOptions } from "jsonwebtoken";
 
-export const generateToken = (userId: string): string => {
+const JWT_SECRET =
+  process.env.JWT_SECRET || "development-secret";
+
+export const generateToken = (
+  userId: string
+): string => {
+  const options: SignOptions = {
+    expiresIn: "7d",
+  };
+
   return jwt.sign(
     { userId },
-    process.env.JWT_SECRET as string,
-    {
-      expiresIn: process.env.JWT_EXPIRES_IN || "7d",
-    }
+    JWT_SECRET,
+    options
   );
 };
