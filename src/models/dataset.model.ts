@@ -13,16 +13,22 @@ export interface IDataset extends Document {
   fileName: string;
   originalName: string;
   uploadedBy: mongoose.Types.ObjectId;
+
   totalRows: number;
   totalColumns: number;
   fileSize: number;
   fileType: string;
+
   validationStatus: "Pending" | "Completed";
   validationScore: number;
+
   validationIssues: IValidationIssue[];
+
+  // Parsed dataset rows stored in MongoDB
+  data: any[];
 }
 
-const datasetSchema = new Schema<IDataset>(
+const datasetSchema = new Schema(
   {
     fileName: {
       type: String,
@@ -100,13 +106,23 @@ const datasetSchema = new Schema<IDataset>(
         },
       },
     ],
+
+    // =====================================
+    // IMPORTANT:
+    // Store parsed CSV/XLSX rows in MongoDB
+    // =====================================
+
+    data: {
+      type: [Schema.Types.Mixed],
+      default: [],
+    },
   },
   {
     timestamps: true,
   }
 );
 
-export default mongoose.model<IDataset>(
+export default mongoose.model(
   "Dataset",
   datasetSchema
 );

@@ -1,43 +1,7 @@
 import { Response } from "express";
-import fs from "fs";
-import path from "path";
-import csv from "csv-parser";
-import XLSX from "xlsx";
 
 import Dataset from "../models/dataset.model";
 import { AuthRequest } from "../middleware/auth.middleware";
-
-const readCSV = async (
-  filePath: string
-): Promise<any[]> => {
-  return new Promise((resolve, reject) => {
-    const results: any[] = [];
-
-    fs.createReadStream(filePath)
-      .pipe(csv())
-      .on("data", (data) => {
-        results.push(data);
-      })
-      .on("end", () => {
-        resolve(results);
-      })
-      .on("error", reject);
-  });
-};
-
-const readExcel = (
-  filePath: string
-): any[] => {
-  const workbook =
-    XLSX.readFile(filePath);
-
-  const sheetName =
-    workbook.SheetNames[0];
-
-  return XLSX.utils.sheet_to_json(
-    workbook.Sheets[sheetName]
-  );
-};
 
 export const getAnalytics = async (
   req: AuthRequest,
@@ -47,13 +11,13 @@ export const getAnalytics = async (
     const { datasetId } = req.params;
 
     // =====================================
-    // Find dataset
+    // Find Dataset
     // =====================================
 
     const dataset =
       await Dataset.findOne({
         _id: datasetId,
-        uploadedBy: req.user._id,
+        uploadedBy: req.user!._id,
       });
 
     if (!dataset) {
@@ -64,89 +28,73 @@ export const getAnalytics = async (
     }
 
     // =====================================
-    // Read original dataset
+    // Get Dataset Rows From MongoDB
     // =====================================
 
-    const filePath = path.join(
-      __dirname,
-      "../../uploads",
-      dataset.fileName
-    );
+    const rows: any[] =
+      Array.isArray(dataset.data)
+        ? dataset.data
+        : [];
 
-    if (!fs.existsSync(filePath)) {
-      return res.status(404).json({
-        success: false,
-        message:
-          "Original dataset file not found",
-      });
-    }
-
-    let rows: any[] = [];
-
-    if (dataset.fileType === ".csv") {
-      rows = await readCSV(filePath);
-    } else if (
-      dataset.fileType === ".xlsx"
-    ) {
-      rows = readExcel(filePath);
-    } else {
-      return res.status(400).json({
-        success: false,
-        message:
-          "Unsupported dataset file type",
-      });
-    }
-
-    const totalRows = rows.length;
+    const totalRows =
+      rows.length;
 
     const totalColumns =
       rows.length > 0
         ? Object.keys(rows[0]).length
-        : 0;
+        : dataset.totalColumns || 0;
 
     const issues =
       dataset.validationIssues || [];
 
     // =====================================
-    // Issue classification
+    // Issue Classification
     // =====================================
 
-    const errorIssues = issues.filter(
-      (issue: any) =>
-        issue.severity === "error"
-    );
+    const errorIssues =
+      issues.filter(
+        (issue: any) =>
+          issue.severity === "error"
+      );
 
-    const warningIssues = issues.filter(
-      (issue: any) =>
-        issue.severity === "warning"
-    );
+    const warningIssues =
+      issues.filter(
+        (issue: any) =>
+          issue.severity === "warning"
+      );
 
     const duplicateCount =
       issues.filter(
         (issue: any) =>
-          issue.type
-            ?.toLowerCase()
+          String(
+            issue.type || ""
+          )
+            .toLowerCase()
             .includes("duplicate")
       ).length;
 
     const missingValues =
       issues.filter(
         (issue: any) =>
-          issue.type
-            ?.toLowerCase()
+          String(
+            issue.type || ""
+          )
+            .toLowerCase()
             .includes("missing")
       ).length;
 
     const emptyColumns =
       issues.filter(
         (issue: any) =>
-          issue.type
-            ?.toLowerCase()
+          String(
+            issue.type || ""
+          )
+            .toLowerCase()
             .includes("empty")
       ).length;
 
     // =====================================
-    // Invalid rows
+    // Invalid Rows
     // =====================================
 
     const invalidRowSet =
@@ -173,7 +121,7 @@ export const getAnalytics = async (
       );
 
     // =====================================
-    // Error distribution
+    // Error Distribution
     // =====================================
 
     const errorMap: Record<
@@ -181,16 +129,20 @@ export const getAnalytics = async (
       number
     > = {};
 
-    issues.forEach((issue: any) => {
-      const type =
-        issue.type || "Other";
+    issues.forEach(
+      (issue: any) => {
+        const type =
+          issue.type || "Other";
 
-      errorMap[type] =
-        (errorMap[type] || 0) + 1;
-    });
+        errorMap[type] =
+          (errorMap[type] || 0) + 1;
+      }
+    );
 
     const errorDistribution =
-      Object.entries(errorMap).map(
+      Object.entries(
+        errorMap
+      ).map(
         ([name, value]) => ({
           name,
           value,
@@ -198,7 +150,7 @@ export const getAnalytics = async (
       );
 
     // =====================================
-    // Column completeness
+    // Column Completeness
     // =====================================
 
     const columns =
@@ -207,48 +159,53 @@ export const getAnalytics = async (
         : [];
 
     const columnCompleteness =
-      columns.map((column) => {
-        const filled = rows.filter(
-          (row) => {
-            const value =
-              row[column];
+      columns.map(
+        (column) => {
+          const filled =
+            rows.filter(
+              (row) => {
+                const value =
+                  row[column];
 
-            return (
-              value !== null &&
-              value !== undefined &&
-              String(value).trim() !== ""
-            );
-          }
-        ).length;
+                return (
+                  value !== null &&
+                  value !== undefined &&
+                  String(value).trim() !== ""
+                );
+              }
+            ).length;
 
-        const percentage =
-          totalRows === 0
-            ? 0
-            : Math.round(
-                (filled / totalRows) *
-                  100
-              );
+          const percentage =
+            totalRows === 0
+              ? 0
+              : Math.round(
+                  (filled /
+                    totalRows) *
+                    100
+                );
 
-        return {
-          name: column,
-          value: percentage,
-        };
-      });
+          return {
+            name: column,
+            value: percentage,
+          };
+        }
+      );
 
     // =====================================
-    // Department/category distribution
+    // Category Distribution
     // =====================================
 
     const categoryColumn =
-      columns.find((column) =>
-        [
-          "department",
-          "category",
-          "type",
-          "status",
-        ].includes(
-          column.toLowerCase()
-        )
+      columns.find(
+        (column) =>
+          [
+            "department",
+            "category",
+            "type",
+            "status",
+          ].includes(
+            column.toLowerCase()
+          )
       );
 
     const categoryMap: Record<
@@ -257,21 +214,26 @@ export const getAnalytics = async (
     > = {};
 
     if (categoryColumn) {
-      rows.forEach((row) => {
-        const value =
-          String(
-            row[categoryColumn] ??
-              "Unknown"
-          ).trim();
+      rows.forEach(
+        (row) => {
+          const value =
+            String(
+              row[
+                categoryColumn
+              ] ?? "Unknown"
+            ).trim();
 
-        categoryMap[value] =
-          (categoryMap[value] || 0) +
-          1;
-      });
+          categoryMap[value] =
+            (categoryMap[value] || 0) +
+            1;
+        }
+      );
     }
 
     const categoryDistribution =
-      Object.entries(categoryMap).map(
+      Object.entries(
+        categoryMap
+      ).map(
         ([name, value]) => ({
           name,
           value,
@@ -279,12 +241,13 @@ export const getAnalytics = async (
       );
 
     // =====================================
-    // Historical trend
+    // Historical Trend
     // =====================================
 
     const allDatasets =
       await Dataset.find({
-        uploadedBy: req.user._id,
+        uploadedBy:
+          req.user!._id,
       })
         .sort({
           createdAt: 1,
@@ -296,17 +259,24 @@ export const getAnalytics = async (
     const trend =
       allDatasets.map(
         (item: any) => ({
-          date: item.createdAt,
-          name: item.originalName,
+          date:
+            item.createdAt,
+
+          name:
+            item.originalName,
+
           score:
-            item.validationScore ?? 0,
+            item.validationScore ??
+            0,
+
           rows:
-            item.totalRows ?? 0,
+            item.totalRows ??
+            0,
         })
       );
 
     // =====================================
-    // Return analytics
+    // Return Analytics
     // =====================================
 
     return res.json({
@@ -354,7 +324,9 @@ export const getAnalytics = async (
 
     return res.status(500).json({
       success: false,
-      message: error.message,
+      message:
+        error.message ||
+        "Failed to generate analytics",
     });
   }
 };

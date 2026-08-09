@@ -1,34 +1,53 @@
 import multer from "multer";
 import path from "path";
 
-// Use memory storage so uploaded files are processed directly
-// without depending on Render's local filesystem.
-const storage = multer.memoryStorage();
+// =====================================
+// Memory Storage
+// =====================================
+//
+// Uploaded files are kept in memory
+// and processed immediately.
+//
+// This avoids depending on Render's
+// temporary filesystem.
+//
 
-const fileFilter: multer.Options["fileFilter"] = (
-  req,
-  file,
-  cb
-) => {
-  const allowed = [
-    ".csv",
-    ".xlsx",
-  ];
+const storage =
+  multer.memoryStorage();
 
-  const ext = path
-    .extname(file.originalname)
-    .toLowerCase();
+// =====================================
+// File Filter
+// =====================================
 
-  if (allowed.includes(ext)) {
-    cb(null, true);
-  } else {
-    cb(
-      new Error(
-        "Only CSV and XLSX files are allowed."
-      )
-    );
-  }
-};
+const fileFilter:
+  multer.Options["fileFilter"] = (
+    req,
+    file,
+    cb
+  ) => {
+    const allowed = [
+      ".csv",
+      ".xlsx",
+    ];
+
+    const ext = path
+      .extname(file.originalname)
+      .toLowerCase();
+
+    if (allowed.includes(ext)) {
+      cb(null, true);
+    } else {
+      cb(
+        new Error(
+          "Only CSV and XLSX files are allowed."
+        )
+      );
+    }
+  };
+
+// =====================================
+// Multer Upload
+// =====================================
 
 export const upload = multer({
   storage,

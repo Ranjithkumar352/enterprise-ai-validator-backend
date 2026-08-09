@@ -14,9 +14,9 @@ export const uploadDataset = async (
   res: Response
 ) => {
   try {
-    // =========================
+    // =====================================
     // Check uploaded file
-    // =========================
+    // =====================================
 
     if (!req.file) {
       return res.status(400).json({
@@ -27,19 +27,34 @@ export const uploadDataset = async (
 
     const file = req.file;
 
-    // =========================
+    // =====================================
     // Get file extension
-    // =========================
+    // =====================================
 
     const ext = path
       .extname(file.originalname)
       .toLowerCase();
 
+    // =====================================
+    // Validate supported file
+    // =====================================
+
+    if (
+      ext !== ".csv" &&
+      ext !== ".xlsx"
+    ) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "Only CSV and XLSX files are supported",
+      });
+    }
+
     let rows: any[] = [];
 
-    // =========================
+    // =====================================
     // CSV Parsing
-    // =========================
+    // =====================================
 
     if (ext === ".csv") {
       rows = await new Promise<any[]>(
@@ -63,12 +78,14 @@ export const uploadDataset = async (
       );
     }
 
-    // =========================
+    // =====================================
     // Excel Parsing
-    // =========================
+    // =====================================
 
     if (ext === ".xlsx") {
-      const workbook = XLSX.read(file.buffer);
+      const workbook = XLSX.read(
+        file.buffer
+      );
 
       const sheetName =
         workbook.SheetNames[0];
@@ -76,7 +93,8 @@ export const uploadDataset = async (
       if (!sheetName) {
         return res.status(400).json({
           success: false,
-          message: "Excel file contains no worksheets",
+          message:
+            "Excel file contains no worksheets",
         });
       }
 
@@ -85,24 +103,9 @@ export const uploadDataset = async (
       );
     }
 
-    // =========================
-    // Validate supported file
-    // =========================
-
-    if (
-      ext !== ".csv" &&
-      ext !== ".xlsx"
-    ) {
-      return res.status(400).json({
-        success: false,
-        message:
-          "Only CSV and XLSX files are supported",
-      });
-    }
-
-    // =========================
+    // =====================================
     // Dataset Information
-    // =========================
+    // =====================================
 
     const totalRows = rows.length;
 
@@ -111,16 +114,16 @@ export const uploadDataset = async (
         ? Object.keys(rows[0]).length
         : 0;
 
-    // =========================
+    // =====================================
     // Validation
-    // =========================
+    // =====================================
 
     const validation =
       validateDataset(rows);
 
-    // =========================
-    // AI Data Insights
-    // =========================
+    // =====================================
+    // Data Insights
+    // =====================================
 
     const insights =
       generateDataInsights(
@@ -129,9 +132,9 @@ export const uploadDataset = async (
         validation.score
       );
 
-    // =========================
-    // Save Dataset
-    // =========================
+    // =====================================
+    // Save Dataset + Parsed Data
+    // =====================================
 
     const dataset =
       await Dataset.create({
@@ -164,11 +167,15 @@ export const uploadDataset = async (
 
         validationIssues:
           validation.issues,
+
+        // IMPORTANT
+        // Save parsed rows in MongoDB
+        data: rows,
       });
 
-    // =========================
+    // =====================================
     // Response
-    // =========================
+    // =====================================
 
     return res.status(201).json({
       success: true,
@@ -200,7 +207,6 @@ export const uploadDataset = async (
       preview:
         rows.slice(0, 10),
     });
-
   } catch (error: any) {
     console.error(
       "Dataset upload error:",

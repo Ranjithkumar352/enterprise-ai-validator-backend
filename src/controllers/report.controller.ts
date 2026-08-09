@@ -4,168 +4,283 @@ import PDFDocument from "pdfkit";
 import Dataset from "../models/dataset.model";
 import { AuthRequest } from "../middleware/auth.middleware";
 
-export const generateValidationPDF = async (
-  req: AuthRequest,
-  res: Response
-) => {
-  try {
-    const dataset = await Dataset.findOne({
-      _id: req.params.id,
-      uploadedBy: req.user._id,
-    });
+export const generateValidationPDF =
+  async (
+    req: AuthRequest,
+    res: Response
+  ) => {
+    try {
+      // =====================================
+      // Find Dataset
+      // =====================================
 
-    if (!dataset) {
-      return res.status(404).json({
-        success: false,
-        message: "Dataset not found",
-      });
-    }
+      const dataset =
+        await Dataset.findOne({
+          _id: req.params.id,
+          uploadedBy:
+            req.user!._id,
+        });
 
-    const doc = new PDFDocument({
-      margin: 50,
-    });
+      if (!dataset) {
+        return res.status(404).json({
+          success: false,
+          message:
+            "Dataset not found",
+        });
+      }
 
-    const filename = `${dataset.originalName}-validation-report.pdf`;
+      // =====================================
+      // Create PDF
+      // =====================================
 
-    res.setHeader(
-      "Content-Type",
-      "application/pdf"
-    );
+      const doc =
+        new PDFDocument({
+          margin: 50,
+        });
 
-    res.setHeader(
-      "Content-Disposition",
-      `attachment; filename="${filename}"`
-    );
+      const safeName =
+        dataset.originalName.replace(
+          /[^a-zA-Z0-9._-]/g,
+          "_"
+        );
 
-    doc.pipe(res);
+      const filename =
+        `${safeName}-validation-report.pdf`;
 
-    // Title
-    doc
-      .fontSize(22)
-      .font("Helvetica-Bold")
-      .text("Validation Report", {
-        align: "center",
-      });
+      // =====================================
+      // Response Headers
+      // =====================================
 
-    doc.moveDown();
-
-    doc
-      .fontSize(12)
-      .font("Helvetica")
-      .text(
-        `Dataset: ${dataset.originalName}`
+      res.setHeader(
+        "Content-Type",
+        "application/pdf"
       );
 
-    doc.text(
-      `Generated: ${new Date().toLocaleString()}`
-    );
-
-    doc.moveDown();
-
-    // Dataset Summary
-    doc
-      .fontSize(16)
-      .font("Helvetica-Bold")
-      .text("Dataset Summary");
-
-    doc.moveDown(0.5);
-
-    doc
-      .fontSize(12)
-      .font("Helvetica")
-      .text(`Rows: ${dataset.totalRows}`);
-
-    doc.text(
-      `Columns: ${dataset.totalColumns}`
-    );
-
-    doc.text(
-      `File Type: ${dataset.fileType}`
-    );
-
-    doc.text(
-      `Validation Score: ${dataset.validationScore}%`
-    );
-
-    doc.text(
-      `Total Issues: ${dataset.validationIssues.length}`
-    );
-
-    doc.moveDown();
-
-    // Validation Status
-    doc
-      .fontSize(16)
-      .font("Helvetica-Bold")
-      .text("Validation Status");
-
-    doc.moveDown(0.5);
-
-    doc
-      .fontSize(12)
-      .font("Helvetica")
-      .text(
-        dataset.validationStatus
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="${filename}"`
       );
 
-    doc.moveDown();
+      doc.pipe(res);
 
-    // Issues
-    doc
-      .fontSize(16)
-      .font("Helvetica-Bold")
-      .text("Validation Issues");
+      // =====================================
+      // Title
+      // =====================================
 
-    doc.moveDown(0.5);
+      doc
+        .fontSize(22)
+        .font("Helvetica-Bold")
+        .text(
+          "Enterprise AI Validator",
+          {
+            align: "center",
+          }
+        );
 
-    if (dataset.validationIssues.length === 0) {
+      doc.moveDown();
+
+      doc
+        .fontSize(18)
+        .text(
+          "Validation Report",
+          {
+            align: "center",
+          }
+        );
+
+      doc.moveDown();
+
+      // =====================================
+      // Dataset Information
+      // =====================================
+
       doc
         .fontSize(12)
         .font("Helvetica")
         .text(
-          "No validation issues were detected."
+          `Dataset: ${dataset.originalName}`
         );
-    } else {
-      dataset.validationIssues.forEach(
-        (issue, index) => {
-          doc
-            .fontSize(11)
-            .font("Helvetica-Bold")
-            .text(
-              `${index + 1}. ${issue.type}`
-            );
 
-          doc
-            .fontSize(10)
-            .font("Helvetica")
-            .text(
-              `Row: ${issue.row} | Column: ${issue.column}`
-            );
+      doc.text(
+        `Generated: ${new Date().toLocaleString()}`
+      );
 
-          doc.text(
-            `Message: ${issue.message}`
+      doc.moveDown();
+
+      // =====================================
+      // Dataset Summary
+      // =====================================
+
+      doc
+        .fontSize(16)
+        .font("Helvetica-Bold")
+        .text(
+          "Dataset Summary"
+        );
+
+      doc.moveDown(0.5);
+
+      doc
+        .fontSize(12)
+        .font("Helvetica")
+        .text(
+          `Rows: ${dataset.totalRows}`
+        );
+
+      doc.text(
+        `Columns: ${dataset.totalColumns}`
+      );
+
+      doc.text(
+        `File Type: ${dataset.fileType}`
+      );
+
+      doc.text(
+        `Validation Score: ${
+          dataset.validationScore ??
+          0
+        }%`
+      );
+
+      doc.text(
+        `Total Issues: ${
+          dataset.validationIssues
+            ?.length || 0
+        }`
+      );
+
+      doc.moveDown();
+
+      // =====================================
+      // Validation Status
+      // =====================================
+
+      doc
+        .fontSize(16)
+        .font("Helvetica-Bold")
+        .text(
+          "Validation Status"
+        );
+
+      doc.moveDown(0.5);
+
+      doc
+        .fontSize(12)
+        .font("Helvetica")
+        .text(
+          dataset.validationStatus ||
+            "Unknown"
+        );
+
+      doc.moveDown();
+
+      // =====================================
+      // Validation Issues
+      // =====================================
+
+      doc
+        .fontSize(16)
+        .font("Helvetica-Bold")
+        .text(
+          "Validation Issues"
+        );
+
+      doc.moveDown(0.5);
+
+      const issues =
+        dataset.validationIssues ||
+        [];
+
+      if (issues.length === 0) {
+        doc
+          .fontSize(12)
+          .font("Helvetica")
+          .text(
+            "No validation issues were detected."
           );
+      } else {
+        issues.forEach(
+          (
+            issue: any,
+            index: number
+          ) => {
+            doc
+              .fontSize(11)
+              .font(
+                "Helvetica-Bold"
+              )
+              .text(
+                `${index + 1}. ${
+                  issue.type ||
+                  "Issue"
+                }`
+              );
 
-          doc.moveDown(0.5);
-        }
+            doc
+              .fontSize(10)
+              .font("Helvetica")
+              .text(
+                `Severity: ${
+                  issue.severity ||
+                  "N/A"
+                }`
+              );
+
+            if (
+              issue.row !==
+              undefined
+            ) {
+              doc.text(
+                `Row: ${issue.row}`
+              );
+            }
+
+            if (
+              issue.column !==
+              undefined
+            ) {
+              doc.text(
+                `Column: ${issue.column}`
+              );
+            }
+
+            doc.text(
+              `Message: ${
+                issue.message ||
+                "No message"
+              }`
+            );
+
+            doc.moveDown(0.5);
+          }
+        );
+      }
+
+      doc.moveDown();
+
+      // =====================================
+      // Footer
+      // =====================================
+
+      doc
+        .fontSize(10)
+        .fillColor("gray")
+        .text(
+          "Generated by Enterprise AI Validator"
+        );
+
+      doc.end();
+    } catch (error: any) {
+      console.error(
+        "PDF generation error:",
+        error
       );
+
+      return res.status(500).json({
+        success: false,
+        message:
+          error.message ||
+          "PDF generation failed",
+      });
     }
-
-    doc.moveDown();
-
-    doc
-      .fontSize(10)
-      .fillColor("gray")
-      .text(
-        "Generated by Enterprise AI Validator"
-      );
-
-    doc.end();
-
-  } catch (error: any) {
-    return res.status(500).json({
-      success: false,
-      message: error.message,
-    });
-  }
-};
+  };
